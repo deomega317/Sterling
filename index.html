@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shared Comment Checklist</title>
+  <style>
+    body { font-family: Arial, sans-serif; background-color: #0f172a; color: #e5e7eb; margin: 0; padding: 0; }
+    .container { max-width: 900px; margin: 40px auto; background-color: #111827; border-radius: 10px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+    h1 { text-align: center; }
+    textarea, input[type=text] { width: 100%; padding: 10px; border: 1px solid #334155; border-radius: 8px; background-color: #1e293b; color: #e5e7eb; box-sizing: border-box; }
+    textarea:focus, input:focus { outline: none; border-color: #22c55e; }
+    button { background-color: #22c55e; border: none; border-radius: 8px; color: #02140a; padding: 8px 14px; font-weight: bold; cursor: pointer; }
+    button:hover { background-color: #16a34a; }
+    .comment { background-color: #1e3a8a; border: 1px solid #60a5fa; border-radius: 8px; padding: 10px; margin-top: 20px; display: flex; flex-direction: column; position: relative; }
+    .comment::before { content: '•'; position: absolute; left: -20px; top: 12px; color: #60a5fa; font-size: 24px; cursor: pointer; }
+    .comment.done { opacity: 0.7; }
+    .header { display: flex; align-items: center; gap: 12px; cursor: pointer; flex-wrap: wrap; }
+    .meta { font-size: 12px; color: #d1d5db; margin-top: 4px; }
+    .checkbox { margin-right: 4px; }
+    .subject-text { font-weight: bold; color: #facc15; }
+    .reply-section { margin-top: 8px; margin-left: 20px; border-left: 2px solid #93c5fd; padding-left: 10px; }
+    .reply-input { margin-top: 8px; }
+    .collapsed .reply-section, .collapsed .meta, .collapsed .reply-input, .collapsed .text { display: none; }
+    .collapsed::before { content: '▶'; left: -24px; top: 10px; font-size: 18px; }
+    .input-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .input-row input { flex: 1 1 100%; min-width: 200px; }
+    @media (min-width: 700px) { .input-row input { flex: 1; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Help Ticket Board</h1>
+    <div>
+      <div class="input-row">
+        <input type="text" id="subjectInput" placeholder="Subject..." />
+        <input type="text" id="nameInput" placeholder="Your Name or Dept..." />
+      </div>
+      <textarea id="commentInput" rows="3" placeholder="Add a comment..."></textarea>
+      <button id="addBtn">Add Comment</button>
+    </div>
+    <div id="commentList"></div>
+  </div>
+
+  <script>
+    // Your shared PHP endpoint
+    const SERVER_URL = "save.php";
+
+    let comments = [];
+
+    const commentList = document.getElementById('commentList');
+    const subjectInput = document.getElementById('subjectInput');
+    const nameInput = document.getElementById('nameInput');
+    const commentInput = document.getElementById('commentInput');
+    const addBtn = document.getElementById('addBtn');
+
+    async function loadComments() {
+      try {
+        const res = await fetch(SERVER_URL);
+        if (!res.ok) throw new Error("Failed to load");
+        comments = await res.json();
+      } catch (err) {
+        console.error("Error loading comments:", err);
+        comments = [];
+      }
+      render();
+    }
+
+    async function saveComments() {
+      try {
+        await fetch(SERVER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(comments)
+        });
+      } catch (err) {
+        console.error("Error saving comments:", err);
+      }
+    }
+
+    function render() {
+      commentList.innerHTML = '';
+      comments.forEach((c, idx) => {
+        const div = document.createElement('div');
+        div.className = 'comment' + (c.done ? ' done' : '') + (c.collapsed ? ' collapsed' : '');
+
+        const header = document.createElement('div');
+        header.className = 'header';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = c.done;
+        checkbox.disabled = c.done;
+        checkbox.className = 'checkbox';
+        checkbox.addEventListener('change', () => {
+          if (!c.done) {
+            c.done = true;
+            c.finished = new Date().toLocaleString();
+            saveComments();
+            render();
+          }
+        });
+
+        const subject = document.createElement('span');
+        subject.className = 'subject-text';
+        subject.textContent = c.subject || '(No Subject)';
+
+        const name = document.createElement('strong');
+        name.textContent = c.name ? ` - ${c.name}` : '';
+
+        header.appendChild(checkbox);
+        header.appendChild(subject);
+        header.appendChild(name);
+
+        header.addEventListener('click', (e) => {
+          if (e.target.tagName.toLowerCase() !== 'input') {
+            c.collapsed = !c.collapsed;
+            saveComments();
+            render();
+          }
+        });
+
+        const text = document.createElement('div');
+        text.className = 'text';
+        text.textContent = c.text;
+        text.style.marginTop = '8px';
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        let metaText = `Created: ${c.created}`;
+        if (c.finished) metaText += ` · Finished: ${c.finished}`;
+        meta.textContent = metaText;
+
+        const replySection = document.createElement('div');
+        replySection.className = 'reply-section';
+
+        if (c.replies && c.replies.length > 0) {
+          c.replies.forEach(r => {
+            const replyDiv = document.createElement('div');
+            replyDiv.className = 'comment';
+            replyDiv.style.backgroundColor = '#0f172a';
+            replyDiv.style.borderColor = '#93c5fd';
+            replyDiv.innerHTML = `<strong>${r.name || 'Anonymous'}</strong>: ${r.text} <div class='meta'>${r.created}</div>`;
+            replySection.appendChild(replyDiv);
+          });
+        }
+
+        const replyInputDiv = document.createElement('div');
+        replyInputDiv.className = 'reply-input';
+
+        const replyName = document.createElement('input');
+        replyName.type = 'text';
+        replyName.placeholder = 'Your Name or Dept...';
+        replyName.style.marginBottom = '5px';
+
+        const replyText = document.createElement('textarea');
+        replyText.rows = 2;
+        replyText.placeholder = 'Add a reply...';
+
+        const replyBtn = document.createElement('button');
+        replyBtn.textContent = 'Reply';
+        replyBtn.addEventListener('click', async () => {
+          const name = replyName.value.trim();
+          const text = replyText.value.trim();
+          if (!text) return;
+          if (!c.replies) c.replies = [];
+          c.replies.push({ name, text, created: new Date().toLocaleString() });
+          await saveComments();
+          render();
+        });
+
+        replyInputDiv.appendChild(replyName);
+        replyInputDiv.appendChild(replyText);
+        replyInputDiv.appendChild(replyBtn);
+        replySection.appendChild(replyInputDiv);
+
+        div.appendChild(header);
+        div.appendChild(text);
+        div.appendChild(meta);
+        div.appendChild(replySection);
+
+        commentList.appendChild(div);
+      });
+    }
+
+    addBtn.addEventListener('click', async () => {
+      const subject = subjectInput.value.trim();
+      const name = nameInput.value.trim();
+      const text = commentInput.value.trim();
+      if (!text) return;
+      comments.unshift({ subject, name, text, done: false, created: new Date().toLocaleString(), finished: null, replies: [], collapsed: false });
+      await saveComments();
+      subjectInput.value = '';
+      nameInput.value = '';
+      commentInput.value = '';
+      render();
+    });
+
+    loadComments();
+  </script>
+</body>
+</html>
